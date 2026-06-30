@@ -1,0 +1,23 @@
+version: "3.9"
+
+services:
+  haspcloud:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: haspcloud
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+    volumes:
+      - haspcloud_data:/app/data
+      - haspcloud_device_ui:/app/public/device-ui
+
+volumes:
+  haspcloud_data:
+  haspcloud_device_ui:

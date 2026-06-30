@@ -1,0 +1,13 @@
+.env
+.env.*
+!.env.example
+node_modules/
+data/*.sqlite-wal
+data/*.sqlite-shm
+data/*.log
+data/*.runtime*
+data/server.runtime.out.log
+data/server.runtime.err.log
+data/*.db
+data/*.sqlite
+data/*.sqlite3
