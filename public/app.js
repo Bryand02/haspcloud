@@ -9,6 +9,7 @@
     tickets: [],
     mqttMessages: [],
     templates: [],
+    sbtAuditLogs: [],
     selectedDeviceId: null,
     selectedConsumptionDeviceId: null,
     editingDeviceId: null,
@@ -85,6 +86,14 @@
       quickDevices: "Dispensadores",
       quickDevicesSub: "Selección rápida del equipo activo",
       myProfile: "Mi perfil",
+      sbtPrivateLogs: "Bitácora privada de SBT",
+      sbtPrivateLogsSub: "Solo visible para el super usuario. Registra inicio de sesión y mensajes enviados por sbt@haspglobal.com.",
+      noSbtLogs: "Todavía no hay actividad registrada para SBT.",
+      auditLogin: "Inicio de sesión",
+      auditMqttPublish: "Mensaje manual MQTT",
+      auditRecipePublish: "Envío de receta",
+      auditAlcoholPurityPublish: "Envío de pureza de alcohol",
+      auditDetails: "Detalle",
       mqttSummary: "Resumen MQTT",
       deviceManagement: "Gestión de equipos",
       newDevice: "Nuevo equipo",
@@ -277,6 +286,14 @@
       quickDevices: "Dispensers",
       quickDevicesSub: "Quick selection of the active device",
       myProfile: "My profile",
+      sbtPrivateLogs: "Private SBT log",
+      sbtPrivateLogsSub: "Visible only to the super user. Tracks sign-ins and sent messages from sbt@haspglobal.com.",
+      noSbtLogs: "There is no SBT activity yet.",
+      auditLogin: "Sign in",
+      auditMqttPublish: "Manual MQTT message",
+      auditRecipePublish: "Recipe publish",
+      auditAlcoholPurityPublish: "Alcohol purity publish",
+      auditDetails: "Details",
       mqttSummary: "MQTT summary",
       deviceManagement: "Device management",
       newDevice: "New device",
@@ -1026,11 +1043,34 @@
   function renderProfile() {
     const node = document.getElementById("profile-summary");
     if (!node || !state.user) return;
+    const auditBlock = isSuperUser()
+      ? `
+        <div class="hr" style="margin:16px 0"></div>
+        <div class="card-title" style="font-size:18px">${t("sbtPrivateLogs")}</div>
+        <div class="list-sub" style="margin-bottom:12px">${t("sbtPrivateLogsSub")}</div>
+        <div>
+          ${(state.sbtAuditLogs || []).length
+            ? state.sbtAuditLogs.map((log) => `
+              <div class="list-card" style="margin-bottom:10px">
+                <div class="list-head">
+                  <div class="list-title">${escapeHtml(auditActionLabel(log.action_type))}</div>
+                  <div class="list-sub">${escapeHtml(formatAuditDate(log.created_at))}</div>
+                </div>
+                ${log.topic ? `<div class="kv"><span class="k">Topic</span><span class="v mono">${escapeHtml(log.topic)}</span></div>` : ""}
+                ${log.details ? `<div class="kv"><span class="k">${t("auditDetails")}</span><span class="v">${escapeHtml(log.details)}</span></div>` : ""}
+                ${log.payload ? `<div class="list-sub mono" style="margin-top:10px;white-space:pre-wrap">${escapeHtml(formatAuditPayload(log.payload))}</div>` : ""}
+              </div>
+            `).join("")
+            : `<div class="empty-box">${t("noSbtLogs")}</div>`}
+        </div>
+      `
+      : "";
     node.innerHTML = `
       <div class="kv"><span class="k">${t("firstName")}</span><span class="v">${escapeHtml(state.user.full_name)}</span></div>
       <div class="kv"><span class="k">${t("email")}</span><span class="v">${escapeHtml(state.user.email)}</span></div>
       <div class="kv"><span class="k">${t("phone")}</span><span class="v">${escapeHtml(state.user.phone || t("noPhone"))}</span></div>
       <div class="kv"><span class="k">${t("role")}</span><span class="v">${escapeHtml(roleLabel(state.user.role))}</span></div>
+      ${auditBlock}
     `;
   }
 
@@ -1574,14 +1614,16 @@
   }
 
   async function loadAll() {
-    const [dashboard, users, approvals, devices, tickets, messages, library] = await Promise.all([
-      api("/api/dashboard"),
+    const dashboard = await api("/api/dashboard");
+    const isSuper = dashboard?.user?.role === "super_user";
+    const [users, approvals, devices, tickets, messages, library, sbtAudit] = await Promise.all([
       api("/api/users").catch(() => ({ users: [] })),
       api("/api/approvals").catch(() => ({ approvals: [] })),
       api("/api/devices"),
       api("/api/tickets"),
       api("/api/mqtt/messages").catch(() => ({ messages: [] })),
       api("/api/mqtt/library").catch(() => ({ templates: [] })),
+      isSuper ? api("/api/audit/sbt").catch(() => ({ logs: [] })) : Promise.resolve({ logs: [] }),
     ]);
 
     state.dashboard = dashboard;
@@ -1592,6 +1634,7 @@
     state.tickets = tickets.tickets || [];
     state.mqttMessages = messages.messages || [];
     state.templates = library.templates || [];
+    state.sbtAuditLogs = sbtAudit.logs || [];
 
     if (!state.selectedDeviceId && state.devices[0]) state.selectedDeviceId = state.devices[0].id;
     if (state.selectedDeviceId && !state.devices.some((device) => String(device.id) === String(state.selectedDeviceId))) {
@@ -1665,6 +1708,32 @@
     const node = document.getElementById(id);
     if (!node) return;
     node.innerHTML = items.length ? items.map(renderer).join("") : `<div class="empty-box">${emptyText}</div>`;
+  }
+
+  function auditActionLabel(actionType) {
+    return {
+      login: t("auditLogin"),
+      mqtt_publish: t("auditMqttPublish"),
+      recipe_publish: t("auditRecipePublish"),
+      alcohol_purity_publish: t("auditAlcoholPurityPublish"),
+    }[actionType] || actionType || t("noData");
+  }
+
+  function formatAuditDate(value) {
+    if (!value) return t("noData");
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return String(value);
+    return date.toLocaleString(window.LANG === "es" ? "es-CO" : "en-US");
+  }
+
+  function formatAuditPayload(payload) {
+    if (!payload) return "";
+    try {
+      const parsed = typeof payload === "string" ? JSON.parse(payload) : payload;
+      return JSON.stringify(parsed, null, 2);
+    } catch (error) {
+      return String(payload);
+    }
   }
 
   function badgeClass(status) {

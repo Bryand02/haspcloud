@@ -434,6 +434,18 @@ function initDb() {
       FOREIGN KEY(created_by) REFERENCES users(id)
     );
 
+    CREATE TABLE IF NOT EXISTS audit_logs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER,
+      user_email TEXT NOT NULL,
+      action_type TEXT NOT NULL,
+      topic TEXT,
+      payload TEXT,
+      details TEXT,
+      created_at TEXT NOT NULL,
+      FOREIGN KEY(user_id) REFERENCES users(id)
+    );
+
     CREATE TABLE IF NOT EXISTS approval_requests (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       requested_role TEXT NOT NULL CHECK(requested_role IN ('super_user','admin','bartender','guest')),
@@ -557,7 +569,7 @@ function backfillUsers() {
     const parts = (user.full_name || "").trim().split(/\s+/).filter(Boolean);
     const firstName = user.first_name || parts.slice(0, -1).join(" ") || parts[0] || "";
     const lastName = user.last_name || parts.slice(-1).join(" ") || "";
-    const phone = user.phone || (user.email === "bryand.salamanca@haspglobal.com" ? "+57 300 000 0001" : "");
+    const phone = user.phone || (user.email === "bryand.salamanca@haspglobal.com" ? "3104799639" : "");
     db.prepare(`
       UPDATE users
       SET first_name = ?, last_name = ?, full_name = ?, phone = ?, updated_at = ?
@@ -566,25 +578,65 @@ function backfillUsers() {
   }
 }
 
-function seed() {
-  const existing = db.prepare("SELECT COUNT(*) AS count FROM users").get().count;
-  if (existing > 0) return;
+function ensureDefaultUser({
+  email,
+  full_name,
+  first_name,
+  last_name,
+  phone,
+  role,
+  password,
+}) {
+  const existing = db.prepare("SELECT id, password_hash FROM users WHERE email = ?").get(email);
+  if (existing) {
+    if (!existing.password_hash && password) {
+      db.prepare(`
+        UPDATE users
+        SET password_hash = ?, updated_at = ?
+        WHERE id = ?
+      `).run(bcrypt.hashSync(password, 10), now(), existing.id);
+    }
+    return existing.id;
+  }
   const timestamp = now();
-  const password = process.env.DEFAULT_SUPERUSER_PASSWORD || "HASP2026!";
-  db.prepare(`
+  const result = db.prepare(`
     INSERT INTO users
     (email, full_name, first_name, last_name, phone, role, status, password_hash, locale, created_at, updated_at)
-    VALUES (?, ?, ?, ?, ?, 'super_user', 'active', ?, 'es', ?, ?)
+    VALUES (?, ?, ?, ?, ?, ?, 'active', ?, 'es', ?, ?)
   `).run(
-    "bryand.salamanca@haspglobal.com",
-    "Bryand Salamanca",
-    "Bryand",
-    "Salamanca",
-    "+57 300 000 0001",
+    email,
+    full_name,
+    first_name,
+    last_name,
+    phone,
+    role,
     bcrypt.hashSync(password, 10),
     timestamp,
     timestamp
   );
+  return Number(result.lastInsertRowid);
+}
+
+function seed() {
+  ensureDefaultUser({
+    email: "bryand.salamanca@haspglobal.com",
+    full_name: "Bryand Salamanca",
+    first_name: "Bryand",
+    last_name: "Salamanca",
+    phone: "3104799639",
+    role: "super_user",
+    password: process.env.DEFAULT_SUPERUSER_PASSWORD || "HASP2026!",
+  });
+
+  ensureDefaultUser({
+    email: "sbt@haspglobal.com",
+    full_name: "SBT Admin",
+    first_name: "SBT",
+    last_name: "Admin",
+    phone: "",
+    role: "admin",
+    password: process.env.DEFAULT_SBT_ADMIN_PASSWORD || "12345",
+  });
 }
 
 function seedStarterDevices() {

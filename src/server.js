@@ -278,6 +278,39 @@ function visibleMessageLibrary() {
   `).all();
 }
 
+function isSbtUser(user) {
+  return String(user?.email || "").trim().toLowerCase() === "sbt@haspglobal.com";
+}
+
+function writeAuditLog(user, actionType, { topic = "", payload = null, details = "" } = {}) {
+  if (!user || !isSbtUser(user)) return;
+  const serializedPayload = payload == null
+    ? ""
+    : (typeof payload === "string" ? payload : JSON.stringify(payload));
+  db.prepare(`
+    INSERT INTO audit_logs (user_id, user_email, action_type, topic, payload, details, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?)
+  `).run(
+    user.id || null,
+    String(user.email).trim().toLowerCase(),
+    actionType,
+    topic || "",
+    serializedPayload,
+    details || "",
+    now()
+  );
+}
+
+function getSbtAuditLogs(limit = 100) {
+  return db.prepare(`
+    SELECT id, user_email, action_type, topic, payload, details, created_at
+    FROM audit_logs
+    WHERE user_email = 'sbt@haspglobal.com'
+    ORDER BY created_at DESC, id DESC
+    LIMIT ?
+  `).all(Number(limit));
+}
+
 function getDashboardSummary(user) {
   const devices = getAccessibleDevices(user);
   const deviceIds = devices.map((device) => device.id);
@@ -371,6 +404,7 @@ app.post("/api/auth/login", (req, res) => {
   if (!user || !user.password_hash || !bcrypt.compareSync(password || "", user.password_hash)) {
     return res.status(401).json({ error: "Credenciales invalidas" });
   }
+  writeAuditLog(user, "login", { details: "Inicio de sesión exitoso" });
   res.json({ token: signToken(user), user: getUserById(user.id) });
 });
 
@@ -696,6 +730,11 @@ app.put("/api/devices/:id/taps", authRequired, requireRole("super_user", "admin"
         payload: recipePayload,
         deviceId,
       });
+      writeAuditLog(me, "recipe_publish", {
+        topic: recipeTopic,
+        payload: recipePayload,
+        details: `Receta enviada para ${device?.name || device?.code || `equipo ${deviceId}`} · grifo ${Number(activeTapNumber)}`,
+      });
     } catch (error) {
       return res.status(500).json({
         error: "La receta se guardó, pero falló el envío MQTT de prueba",
@@ -737,6 +776,11 @@ app.put("/api/devices/:id/alcohol-purity", authRequired, requireRole("super_user
         topic,
         payload,
         deviceId,
+      });
+      writeAuditLog(me, "alcohol_purity_publish", {
+        topic,
+        payload,
+        details: `Pureza de alcohol enviada para ${device?.code || `equipo ${deviceId}`}`,
       });
     } catch (error) {
       return res.status(500).json({
@@ -797,6 +841,10 @@ app.get("/api/mqtt/library", authRequired, requireRole("super_user"), (req, res)
   res.json({ templates: visibleMessageLibrary() });
 });
 
+app.get("/api/audit/sbt", authRequired, requireRole("super_user"), (req, res) => {
+  res.json({ logs: getSbtAuditLogs(150) });
+});
+
 app.post("/api/mqtt/library", authRequired, requireRole("super_user"), (req, res) => {
   const { label, payload, description } = req.body || {};
   if (!label || !payload || !description) {
@@ -832,7 +880,14 @@ app.delete("/api/mqtt/library/:id", authRequired, requireRole("super_user"), (re
 
 app.post("/api/mqtt/publish", authRequired, requireRole("super_user"), async (req, res) => {
   const { topic, payload, deviceId } = req.body || {};
-  res.json({ ok: true, status: await publishMessage({ topic, payload, deviceId: deviceId ? Number(deviceId) : null }) });
+  const me = getUserById(req.auth.sub);
+  const status = await publishMessage({ topic, payload, deviceId: deviceId ? Number(deviceId) : null });
+  writeAuditLog(me, "mqtt_publish", {
+    topic,
+    payload,
+    details: `Mensaje manual enviado${deviceId ? ` al equipo ${Number(deviceId)}` : ""}`,
+  });
+  res.json({ ok: true, status });
 });
 
 app.get("/api/tickets", authRequired, (req, res) => {
