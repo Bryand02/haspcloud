@@ -92,7 +92,7 @@
       auditLogin: "Inicio de sesión",
       auditMqttPublish: "Mensaje manual MQTT",
       auditRecipePublish: "Envío de receta",
-      auditAlcoholPurityPublish: "Envío de pureza de alcohol",
+      auditAlcoholPurityPublish: "Envío de concentración de alcohol",
       auditDetails: "Detalle",
       mqttSummary: "Resumen MQTT",
       deviceManagement: "Gestión de equipos",
@@ -104,7 +104,7 @@
       sendTopic: "Topic de envío",
       receiveTopic: "Topic de recepción",
       recipePublishTopic: "Topic de receta",
-      alcoholPurityTopic: "Topic de pureza de alcohol",
+      alcoholPurityTopic: "Topic de concentración de alcohol",
       owner: "Responsable principal",
       editDevice: "Equipo a editar",
       selectDevice: "Selecciona un equipo",
@@ -123,18 +123,18 @@
       mbb: "MBB %",
       dhops: "D-hops %",
       alcohol: "Alcohol %",
-      purity: "Pureza alcohol %",
+      purity: "Concentración de alcohol %",
       saveRecipe: "Guardar receta",
       recipeSaved: "Receta guardada.",
       recipeTopicMissing: "La receta se guardó, pero este equipo no tiene topic de receta configurado.",
       recipeSentTo: "Receta enviada a",
-      alcoholPurityGlobal: "Pureza de alcohol general",
+      alcoholPurityGlobal: "Concentración de alcohol general",
       alcoholPurityGlobalSub: "Este valor aplica a todo el dispensador y se envía aparte de la receta por grifo.",
       alcoholConcentration: "Concentración de alcohol",
       bagVolumeMl: "Volumen de bolsa (ml)",
       bagVolumeFixed: "Volumen fijo del aditivo",
-      saveAlcoholPurity: "Guardar pureza de alcohol",
-      alcoholPuritySaved: "Pureza de alcohol guardada.",
+      saveAlcoholPurity: "Guardar concentración de alcohol",
+      alcoholPuritySaved: "Concentración de alcohol guardada.",
       alcoholic: "Alcohólico",
       nonAlcoholic: "No alcohólico",
       mqttAndMessages: "AWS MQTT y mensajes",
@@ -292,7 +292,7 @@
       auditLogin: "Sign in",
       auditMqttPublish: "Manual MQTT message",
       auditRecipePublish: "Recipe publish",
-      auditAlcoholPurityPublish: "Alcohol purity publish",
+      auditAlcoholPurityPublish: "Alcohol concentration publish",
       auditDetails: "Details",
       mqttSummary: "MQTT summary",
       deviceManagement: "Device management",
@@ -304,7 +304,7 @@
       sendTopic: "Send topic",
       receiveTopic: "Receive topic",
       recipePublishTopic: "Recipe topic",
-      alcoholPurityTopic: "Alcohol purity topic",
+      alcoholPurityTopic: "Alcohol concentration topic",
       owner: "Primary owner",
       editDevice: "Device to edit",
       selectDevice: "Select a device",
@@ -323,18 +323,18 @@
       mbb: "MBB %",
       dhops: "D-hops %",
       alcohol: "Alcohol %",
-      purity: "Alcohol purity %",
+      purity: "Alcohol concentration %",
       saveRecipe: "Save recipe",
       recipeSaved: "Recipe saved.",
       recipeTopicMissing: "The recipe was saved, but this device has no recipe topic configured.",
       recipeSentTo: "Recipe sent to",
-      alcoholPurityGlobal: "Global alcohol purity",
+      alcoholPurityGlobal: "Global alcohol concentration",
       alcoholPurityGlobalSub: "This value applies to the whole dispenser and is sent separately from each tap recipe.",
       alcoholConcentration: "Alcohol concentration",
       bagVolumeMl: "Bag volume (ml)",
       bagVolumeFixed: "Fixed additive volume",
-      saveAlcoholPurity: "Save alcohol purity",
-      alcoholPuritySaved: "Alcohol purity saved.",
+      saveAlcoholPurity: "Save alcohol concentration",
+      alcoholPuritySaved: "Alcohol concentration saved.",
       alcoholic: "Alcoholic",
       nonAlcoholic: "Non-alcoholic",
       mqttAndMessages: "AWS MQTT and messages",
@@ -603,12 +603,12 @@
 
   function clampRecipeField(value, kind) {
     const limits = {
-      mbb: 30,
-      dhops: 15,
-      alcohol: 15,
+      mbb: 25,
+      dhops: 10,
+      alcohol: 10,
       purity: 99,
-      na_mbb: 30,
-      na_dhops: 15,
+      na_mbb: 25,
+      na_dhops: 10,
     };
     const numeric = Number(value);
     const max = limits[kind] ?? 99;
@@ -1252,13 +1252,13 @@
           <div class="list-sub" style="margin:-4px 0 14px">${t("sharedRecipeIntro")}</div>
           <div class="tap-grid">
             <div class="tf" style="grid-column:1/-1">
-              ${sliderField("mbb", recipe.mbb_percent, 30, editableRecipes)}
-              ${sliderField("dhops", recipe.d_hops_percent, 15, editableRecipes)}
-              ${sliderField("alcohol", recipe.alcohol_percent, 15, editableRecipes)}
+              ${sliderField("mbb", recipe.mbb_percent, 25, editableRecipes)}
+              ${sliderField("dhops", recipe.d_hops_percent, 10, editableRecipes)}
+              ${sliderField("alcohol", recipe.alcohol_percent, 10, editableRecipes)}
               <div class="recipe-highlight">
                 <div class="recipe-highlight-title">${t("dhopsNonAlcoholic")}</div>
                 <div class="recipe-highlight-sub">${t("dhopsNonAlcoholicSub")}</div>
-                ${sliderField("na_dhops", recipe.na_d_hops_percent, 15, editableRecipes)}
+                ${sliderField("na_dhops", recipe.na_d_hops_percent, 10, editableRecipes)}
               </div>
             </div>
           </div>

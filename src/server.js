@@ -167,10 +167,10 @@ function recipeBagFromTap(tap) {
   return {
     slot: Math.max(0, Number(tap.tap_number) - 1),
     kind: "mbb",
-    mixing_ratio: clampRecipeValue(tap.mbb_percent, 0, 30) * 100,
-    abv: clampRecipeValue(tap.alcohol_percent, 0, 15) * 100,
-    redihop_bv: clampRecipeValue(tap.d_hops_percent, 0, 15) * 100,
-    na_redihop_bv: clampRecipeValue(tap.na_d_hops_percent, 0, 15) * 100,
+    mixing_ratio: clampRecipeValue(tap.mbb_percent, 0, 25) * 100,
+    abv: clampRecipeValue(tap.alcohol_percent, 0, 10) * 100,
+    redihop_bv: clampRecipeValue(tap.d_hops_percent, 0, 10) * 100,
+    na_redihop_bv: clampRecipeValue(tap.na_d_hops_percent, 0, 10) * 100,
   };
 }
 
@@ -707,11 +707,11 @@ app.put("/api/devices/:id/taps", authRequired, requireRole("super_user", "admin"
       SET mbb_percent = ?, d_hops_percent = ?, alcohol_percent = ?, na_mbb_percent = ?, na_d_hops_percent = ?, updated_at = ?
       WHERE device_id = ? AND tap_number = ?
     `).run(
-      clampRecipeValue(tap.mbb_percent || 0, 0, 30),
-      clampRecipeValue(tap.d_hops_percent || 0, 0, 15),
-      clampRecipeValue(tap.alcohol_percent || 0, 0, 15),
-      clampRecipeValue(tap.na_mbb_percent || 0, 0, 30),
-      clampRecipeValue(tap.na_d_hops_percent || 0, 0, 15),
+      clampRecipeValue(tap.mbb_percent || 0, 0, 25),
+      clampRecipeValue(tap.d_hops_percent || 0, 0, 10),
+      clampRecipeValue(tap.alcohol_percent || 0, 0, 10),
+      clampRecipeValue(tap.na_mbb_percent || 0, 0, 25),
+      clampRecipeValue(tap.na_d_hops_percent || 0, 0, 10),
       now(),
       deviceId,
       Number(tap.tap_number)
@@ -757,7 +757,7 @@ app.put("/api/devices/:id/alcohol-purity", authRequired, requireRole("super_user
   const deviceId = Number(req.params.id);
   const me = getUserById(req.auth.sub);
   if (!canEditRecipes(me, deviceId)) {
-    return res.status(403).json({ error: "No puedes modificar la pureza de alcohol de este equipo" });
+    return res.status(403).json({ error: "No puedes modificar la concentración de alcohol de este equipo" });
   }
   const { alcoholPurityPercent = 0, publishAlcoholPurity = true } = req.body || {};
   const value = clampRecipeValue(alcoholPurityPercent || 0, 0, 99);
@@ -780,11 +780,11 @@ app.put("/api/devices/:id/alcohol-purity", authRequired, requireRole("super_user
       writeAuditLog(me, "alcohol_purity_publish", {
         topic,
         payload,
-        details: `Pureza de alcohol enviada para ${device?.code || `equipo ${deviceId}`}`,
+        details: `Concentración de alcohol enviada para ${device?.code || `equipo ${deviceId}`}`,
       });
     } catch (error) {
       return res.status(500).json({
-        error: "La pureza se guardó, pero falló el envío MQTT",
+        error: "La concentración de alcohol se guardó, pero falló el envío MQTT",
         alcoholPurityPercent: value,
         payload,
         publishError: error.message,
