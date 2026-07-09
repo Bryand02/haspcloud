@@ -1,5 +1,6 @@
 const mqtt = require("mqtt");
 const { mqtt: awsMqtt, iot } = require("aws-iot-device-sdk-v2");
+const { IoTDataPlaneClient, PublishCommand } = require("@aws-sdk/client-iot-data-plane");
 const { db, now } = require("./db");
 
 let client = null;
@@ -58,6 +59,23 @@ function useAwsIoT(config) {
 
 function isAwsEndpoint(endpoint) {
   return /\.iot\.[a-z0-9-]+\.amazonaws\.com$/i.test(String(endpoint || ""));
+}
+
+function getAwsHttpClient(config) {
+  const endpoint = process.env.AWS_IOT_ENDPOINT || config?.endpoint;
+  const region = process.env.AWS_REGION || config?.region;
+  if (!endpoint || !region || !process.env.AWS_ACCESS_KEY_ID || !process.env.AWS_SECRET_ACCESS_KEY) {
+    return null;
+  }
+  return new IoTDataPlaneClient({
+    region,
+    endpoint: `https://${String(endpoint).replace(/^https?:\/\//i, "")}`,
+    credentials: {
+      accessKeyId: process.env.AWS_ACCESS_KEY_ID,
+      secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY,
+      sessionToken: process.env.AWS_SESSION_TOKEN || undefined,
+    },
+  });
 }
 
 function getSubscriptionTopics(config) {
@@ -412,11 +430,30 @@ async function publishMessage({ topic, payload, deviceId = null }) {
   const config = getRuntimeConfig();
   if (!config) throw new Error("No active MQTT config");
 
+  const body = typeof payload === "string" ? payload : JSON.stringify(payload);
+  const awsHttpClient = isAwsEndpoint(config.endpoint) ? getAwsHttpClient(config) : null;
+
+  if (awsHttpClient) {
+    await awsHttpClient.send(new PublishCommand({
+      topic,
+      qos: 1,
+      payload: Buffer.from(body),
+    }));
+    saveMessage({
+      mqttConfigId: config.id,
+      deviceId,
+      direction: "sent",
+      topic,
+      payload: body,
+      status: "sent",
+    });
+    return { queued: false, mode: "aws-iot-http" };
+  }
+
   if (!client || !connected) {
     await connectActiveMqtt();
   }
 
-  const body = typeof payload === "string" ? payload : JSON.stringify(payload);
   if (!client || !connected) {
     saveMessage({
       mqttConfigId: config.id,

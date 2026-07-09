@@ -949,8 +949,5 @@ app.use((req, res) => {
 
 const port = Number(process.env.PORT || 3000);
 app.listen(port, () => {
-  connectActiveMqtt().catch((error) => {
-    console.error("MQTT startup connection failed:", error.message);
-  });
   console.log(`HASP Cloud running on http://localhost:${port}`);
 });
